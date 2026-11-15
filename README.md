@@ -29,6 +29,11 @@ JAVA_HOME=/opt/homebrew/opt/openjdk@11/libexec/openjdk.jdk/Contents/Home mvn -q 
 5. Verify `research-policy` is `STARTED`, then set `RESEARCH_RULES_ENABLED=true`
    in the research collection and processing service ConfigMaps.
 
+Registration and Workbench import are performed through their APIs. This rule
+app intentionally does not restart the shared Workbench or KIE Server workloads;
+automatic per-rule-app restarts can interrupt unrelated rule containers and can
+turn an external credential problem into a platform-wide outage.
+
 Container: `research-policy`
 
 Session: `research-policy-ksession`
