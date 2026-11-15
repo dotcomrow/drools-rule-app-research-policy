@@ -1,0 +1,138 @@
+package com.dotcomrow.rules.research
+
+import com.dotcomrow.rules.research.ResearchPolicyRequest;
+import com.dotcomrow.rules.research.ResearchPolicyDecision;
+import com.dotcomrow.rules.research.ResearchPolicyDefaults;
+
+rule "Reject requests without a decision point"
+  salience 1000
+when
+  ResearchPolicyRequest(!hasDecisionPoint())
+  not ResearchPolicyDecision()
+then
+  insert(ResearchPolicyDefaults.invalid("missing-decision-point"));
+end
+
+rule "Create the default action plan"
+  salience 900
+when
+  $request: ResearchPolicyRequest(hasDecisionPoint())
+  not ResearchPolicyDecision()
+then
+  insert(ResearchPolicyDefaults.create($request));
+end
+
+rule "Prioritize recurring complaints"
+  salience 500
+when
+  $request: ResearchPolicyRequest(decisionPoint == "artifact-processing", complaintCount >= 2)
+  $decision: ResearchPolicyDecision(!hasReason("recurring-complaints"))
+then
+  modify($decision) {
+    setUseAiSummary($request.isAiAvailable()),
+    setOpportunityScore(Math.min(100.0, $decision.getOpportunityScore() + ($request.getComplaintCount() * 12.0))),
+    setPriority(Math.max($decision.getPriority(), 175)),
+    setRevisitHours(Math.min($decision.getRevisitHours(), 24)),
+    addReason("recurring-complaints")
+  }
+end
+
+rule "Prioritize converging feature requests"
+  salience 490
+when
+  $request: ResearchPolicyRequest(decisionPoint == "artifact-processing", featureRequestCount >= 2)
+  $decision: ResearchPolicyDecision(!hasReason("feature-request-convergence"))
+then
+  modify($decision) {
+    setUseAiSummary($request.isAiAvailable()),
+    setOpportunityScore(Math.min(100.0, $decision.getOpportunityScore() + ($request.getFeatureRequestCount() * 15.0))),
+    setPriority(Math.max($decision.getPriority(), 175)),
+    setRevisitHours(Math.min($decision.getRevisitHours(), 24)),
+    addReason("feature-request-convergence")
+  }
+end
+
+rule "Increase confidence for independent sources"
+  salience 480
+when
+  $request: ResearchPolicyRequest(decisionPoint == "artifact-processing", distinctSourceCount >= 3)
+  $decision: ResearchPolicyDecision(!hasReason("independent-source-support"))
+then
+  modify($decision) {
+    setOpportunityScore(Math.min(100.0, $decision.getOpportunityScore() + Math.min(20.0, $request.getDistinctSourceCount() * 4.0))),
+    setMinimumConfidence(0.50),
+    addReason("independent-source-support")
+  }
+end
+
+rule "Use deterministic processing for weak evidence"
+  salience 300
+when
+  ResearchPolicyRequest(decisionPoint == "artifact-processing", complaintCount == 0,
+    featureRequestCount == 0, conceptCount < 3, engagementScore < 5.0)
+  $decision: ResearchPolicyDecision(!hasReason("low-signal-evidence"))
+then
+  modify($decision) {
+    setUseAiSummary(false),
+    setCreateEmbedding(false),
+    setMaxConcepts(8),
+    setRevisitHours(Math.max($decision.getRevisitHours(), 336)),
+    addReason("low-signal-evidence")
+  }
+end
+
+rule "Promote high-scoring evidence for investigation"
+  salience 100
+when
+  ResearchPolicyRequest(decisionPoint == "artifact-processing")
+  $decision: ResearchPolicyDecision(opportunityScore >= 60.0, !hasReason("promotion-threshold"))
+then
+  modify($decision) {
+    setOutcome("PROMOTE"),
+    setPromoteInvestigation(true),
+    setPriority(Math.max($decision.getPriority(), 225)),
+    setRevisitHours(Math.min($decision.getRevisitHours(), 6)),
+    addReason("promotion-threshold")
+  }
+end
+
+rule "Stop expanding deep crawl branches"
+  salience 500
+when
+  ResearchPolicyRequest(decisionPoint == "discovery-frontier", depth >= 3)
+  $decision: ResearchPolicyDecision(!hasReason("maximum-default-depth"))
+then
+  modify($decision) {
+    setOutcome("PROCESS"),
+    setFollowLinks(false),
+    addReason("maximum-default-depth")
+  }
+end
+
+rule "Escalate repeatedly failing sources"
+  salience 600
+when
+  ResearchPolicyRequest(decisionPoint == "discovery-frontier", attempts >= 5)
+  $decision: ResearchPolicyDecision(!hasReason("repeated-fetch-failure"))
+then
+  modify($decision) {
+    setOutcome("REVIEW"),
+    setFollowLinks(false),
+    setPriority(25),
+    setRevisitHours(168),
+    addReason("repeated-fetch-failure")
+  }
+end
+
+rule "Revisit active discussion sources frequently"
+  salience 400
+when
+  ResearchPolicyRequest(decisionPoint == "discovery-frontier", sourceType in ("hacker-news", "reddit", "forum"), attempts < 5)
+  $decision: ResearchPolicyDecision(!hasReason("active-discussion-source"))
+then
+  modify($decision) {
+    setPriority(Math.max($decision.getPriority(), 160)),
+    setRevisitHours(Math.min($decision.getRevisitHours(), 12)),
+    addReason("active-discussion-source")
+  }
+end
