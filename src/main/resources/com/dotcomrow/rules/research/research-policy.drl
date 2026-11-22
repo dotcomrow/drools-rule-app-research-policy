@@ -3,6 +3,7 @@ package com.dotcomrow.rules.research
 import com.dotcomrow.rules.research.ResearchPolicyRequest;
 import com.dotcomrow.rules.research.ResearchPolicyDecision;
 import com.dotcomrow.rules.research.ResearchPolicyDefaults;
+import com.dotcomrow.rules.research.ProjectPolicyRule;
 
 rule "Reject requests without a decision point"
   salience 1000
@@ -22,47 +23,29 @@ then
   insert(ResearchPolicyDefaults.create($request));
 end
 
-rule "Prioritize recurring complaints"
+rule "Apply a configured project policy rule"
   salience 500
 when
-  $request: ResearchPolicyRequest(decisionPoint == "artifact-processing", complaintCount >= 2)
-  $decision: ResearchPolicyDecision(!hasReason("recurring-complaints"))
+  $request: ResearchPolicyRequest()
+  $rule: ProjectPolicyRule(matches($request))
+  $decision: ResearchPolicyDecision(!hasReason($rule.getReason()))
 then
-  modify($decision) {
-    setUseAiSummary($request.isAiAvailable()),
-    setOpportunityScore(Math.min(100.0, $decision.getOpportunityScore() + ($request.getComplaintCount() * 12.0))),
-    setPriority(Math.max($decision.getPriority(), 175)),
-    setRevisitHours(Math.min($decision.getRevisitHours(), 24)),
-    addReason("recurring-complaints")
+  $decision.setOpportunityScore(Math.min(100.0, $decision.getOpportunityScore() + $rule.scoreContribution($request)));
+  $decision.setPriority(Math.max($decision.getPriority(), $rule.getPriority()));
+  $decision.setRevisitHours(Math.min($decision.getRevisitHours(), $rule.getRevisitHours()));
+  if ($rule.getMinimumConfidence() != null) {
+    $decision.setMinimumConfidence(Math.min($decision.getMinimumConfidence(), $rule.getMinimumConfidence()));
   }
-end
-
-rule "Prioritize converging feature requests"
-  salience 490
-when
-  $request: ResearchPolicyRequest(decisionPoint == "artifact-processing", featureRequestCount >= 2)
-  $decision: ResearchPolicyDecision(!hasReason("feature-request-convergence"))
-then
-  modify($decision) {
-    setUseAiSummary($request.isAiAvailable()),
-    setOpportunityScore(Math.min(100.0, $decision.getOpportunityScore() + ($request.getFeatureRequestCount() * 15.0))),
-    setPriority(Math.max($decision.getPriority(), 175)),
-    setRevisitHours(Math.min($decision.getRevisitHours(), 24)),
-    addReason("feature-request-convergence")
+  if ($rule.getUseAiSummary() != null) {
+    $decision.setUseAiSummary($rule.getUseAiSummary());
   }
-end
-
-rule "Increase confidence for independent sources"
-  salience 480
-when
-  $request: ResearchPolicyRequest(decisionPoint == "artifact-processing", distinctSourceCount >= 3)
-  $decision: ResearchPolicyDecision(!hasReason("independent-source-support"))
-then
-  modify($decision) {
-    setOpportunityScore(Math.min(100.0, $decision.getOpportunityScore() + Math.min(20.0, $request.getDistinctSourceCount() * 4.0))),
-    setMinimumConfidence(0.50),
-    addReason("independent-source-support")
+  if ($rule.isPromoteImmediately()) {
+    $decision.setOutcome("PROMOTE");
+    $decision.setPromoteInvestigation(true);
   }
+  $decision.setRuleVersion("project-policy-" + $rule.getRuleKey() + "-v" + $rule.getVersion());
+  $decision.addReason($rule.getReason());
+  update($decision);
 end
 
 rule "Use deterministic processing for weak evidence"
