@@ -34,6 +34,18 @@ app intentionally does not restart the shared Workbench or KIE Server workloads;
 automatic per-rule-app restarts can interrupt unrelated rule containers and can
 turn an external credential problem into a platform-wide outage.
 
+## Source-of-truth policy
+
+Git is the only authoring source for executable DRL/DMN/package content.
+Business Central is an operational inspection surface, not an editor. Changes
+made in Workbench are unsupported and are discarded when the import job resets
+the local Workbench repository to the configured Git branch.
+
+Project-owned tuning, version history, and decision audit are durable application
+data in the research Oracle PostgreSQL database. Workers load that configuration,
+send it to this stateless KJAR as facts, and persist the returned decision. This
+package must not create durable KIE sessions, processes, tasks, or audit records.
+
 Container: `research-policy`
 
 Session: `research-policy-ksession`
