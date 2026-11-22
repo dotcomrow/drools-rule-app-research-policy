@@ -17,7 +17,7 @@ data:
   CONTAINER_ID: "research-policy"
   GROUP_ID: "com.dotcomrow.rules"
   ARTIFACT_ID: "research-policy"
-  VERSION: "1.0.6"
+  VERSION: "1.0.8"
   VERSION_PREFIX: ""
   REQUIRE_PUBLISHED_VERSION: "true"
   FALLBACK_TO_LATEST_PUBLISHED: "false"
