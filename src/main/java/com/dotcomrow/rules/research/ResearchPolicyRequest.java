@@ -2,6 +2,7 @@ package com.dotcomrow.rules.research;
 
 /** Domain-neutral facts submitted by research collection and processing workers. */
 public class ResearchPolicyRequest {
+    private String requestId;
     private String decisionPoint;
     private String sourceType;
     private String artifactType;
@@ -26,6 +27,8 @@ public class ResearchPolicyRequest {
 
     public ResearchPolicyRequest() {}
 
+    public String getRequestId() { return requestId; }
+    public void setRequestId(String value) { this.requestId = value; }
     public String getDecisionPoint() { return decisionPoint; }
     public void setDecisionPoint(String value) { this.decisionPoint = value; }
     public String getSourceType() { return sourceType; }
