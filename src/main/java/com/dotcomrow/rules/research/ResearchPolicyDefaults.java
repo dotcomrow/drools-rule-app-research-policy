@@ -5,6 +5,7 @@ public final class ResearchPolicyDefaults {
 
     public static ResearchPolicyDecision create(ResearchPolicyRequest request) {
         ResearchPolicyDecision decision = new ResearchPolicyDecision();
+        decision.setRequestId(request.getRequestId());
         decision.setDecisionPoint(request.getDecisionPoint());
         decision.setOutcome("PROCESS");
         decision.setUseAiSummary(request.isAiAvailable());

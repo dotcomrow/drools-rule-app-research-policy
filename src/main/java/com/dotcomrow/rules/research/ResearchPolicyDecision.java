@@ -5,6 +5,7 @@ import java.util.List;
 
 /** Decision/action plan returned to the worker that owns the side effects. */
 public class ResearchPolicyDecision {
+    private String requestId;
     private String decisionPoint;
     private String outcome;
     private boolean useAiSummary;
@@ -22,6 +23,8 @@ public class ResearchPolicyDecision {
     private List<String> reasons = new ArrayList<>();
 
     public ResearchPolicyDecision() {}
+    public String getRequestId() { return requestId; }
+    public void setRequestId(String value) { this.requestId = value; }
     public String getDecisionPoint() { return decisionPoint; }
     public void setDecisionPoint(String value) { this.decisionPoint = value; }
     public String getOutcome() { return outcome; }

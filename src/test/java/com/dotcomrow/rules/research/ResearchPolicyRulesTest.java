@@ -2,25 +2,70 @@ package com.dotcomrow.rules.research;
 
 import static org.junit.Assert.*;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 import org.junit.Test;
 import org.kie.api.KieServices;
+import org.kie.api.command.Command;
+import org.kie.api.command.KieCommands;
+import org.kie.api.runtime.ClassObjectFilter;
+import org.kie.api.runtime.ExecutionResults;
 import org.kie.api.runtime.KieContainer;
-import org.kie.api.runtime.KieSession;
+import org.kie.api.runtime.StatelessKieSession;
 
 public class ResearchPolicyRulesTest {
     private ResearchPolicyDecision evaluate(ResearchPolicyRequest request, ProjectPolicyRule... rules) {
         KieContainer container = KieServices.Factory.get().getKieClasspathContainer();
-        KieSession session = container.newKieSession("research-policy-ksession");
+        StatelessKieSession session = container.newStatelessKieSession("research-policy-ksession");
         try {
-            session.insert(request);
-            for (ProjectPolicyRule rule : rules) session.insert(rule);
-            session.fireAllRules();
-            Collection<?> objects = session.getObjects(value -> value instanceof ResearchPolicyDecision);
-            assertEquals(1, objects.size());
-            return (ResearchPolicyDecision) objects.iterator().next();
+            return evaluate(session, request, rules);
         } finally {
-            session.dispose();
+            container.dispose();
+        }
+    }
+
+    private ResearchPolicyDecision evaluate(
+        StatelessKieSession session, ResearchPolicyRequest request, ProjectPolicyRule... rules
+    ) {
+        KieCommands commands = KieServices.Factory.get().getCommands();
+        List<Command<?>> batch = new ArrayList<>();
+        batch.add(commands.newInsert(request, "request"));
+        for (ProjectPolicyRule rule : rules) batch.add(commands.newInsert(rule));
+        batch.add(commands.newFireAllRules());
+        batch.add(commands.newGetObjects(new ClassObjectFilter(ResearchPolicyDecision.class), "decisions"));
+
+        ExecutionResults result = session.execute(commands.newBatchExecution(batch));
+        Collection<?> decisions = (Collection<?>) result.getValue("decisions");
+        assertEquals(1, decisions.size());
+        return (ResearchPolicyDecision) decisions.iterator().next();
+    }
+
+    @Test
+    public void isolatesBatchesOnTheSameNamedSession() {
+        KieContainer container = KieServices.Factory.get().getKieClasspathContainer();
+        StatelessKieSession session = container.newStatelessKieSession("research-policy-ksession");
+        try {
+            ResearchPolicyRequest discovery = new ResearchPolicyRequest();
+            discovery.setRequestId("discovery-1");
+            discovery.setDecisionPoint("discovery-frontier");
+            discovery.setAttempts(5);
+            ResearchPolicyDecision review = evaluate(session, discovery);
+            assertEquals("REVIEW", review.getOutcome());
+            assertEquals("discovery-1", review.getRequestId());
+
+            ResearchPolicyRequest artifact = new ResearchPolicyRequest();
+            artifact.setDecisionPoint("artifact-processing");
+            for (String id : List.of("artifact-1", "artifact-2")) {
+                artifact.setRequestId(id);
+                ResearchPolicyDecision decision = evaluate(session, artifact);
+                assertEquals(id, decision.getRequestId());
+                assertEquals("artifact-processing", decision.getDecisionPoint());
+                assertEquals("PROCESS", decision.getOutcome());
+                assertEquals(8, decision.getMaxConcepts());
+            }
+        } finally {
+            container.dispose();
         }
     }
 

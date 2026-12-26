@@ -1,5 +1,5 @@
 <kmodule xmlns="http://www.drools.org/xsd/kmodule">
   <kbase name="research-policy" default="true" packages="com.dotcomrow.rules.research">
-    <ksession name="research-policy-ksession" default="true" />
+    <ksession name="research-policy-ksession" type="stateless" default="true" />
   </kbase>
 </kmodule>

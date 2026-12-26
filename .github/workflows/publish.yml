@@ -54,6 +54,11 @@ jobs:
           actual = {name: value(name) for name in required}
           if actual != required:
               raise SystemExit(f"Rules-only deployment descriptor must be {required}; found {actual}")
+
+          module = ET.parse(Path("src/main/resources/META-INF/kmodule.xml")).getroot()
+          sessions = module.findall(".//{http://www.drools.org/xsd/kmodule}ksession")
+          if not sessions or any(session.get("type") != "stateless" for session in sessions):
+              raise SystemExit("Research policy KIE sessions must explicitly be stateless")
           PY
 
       - name: Compute version
