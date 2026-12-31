@@ -20,6 +20,12 @@ market, customer-voice, and competitor-intelligence policies can use it.
 JAVA_HOME=/opt/homebrew/opt/openjdk@11/libexec/openjdk.jdk/Contents/Home mvn -q clean test package
 ```
 
+Run `bash scripts/test-workbench-token.sh` with Bash and jq to exercise the
+Workbench importer's token handling offline. The importer retries temporary
+network errors and HTTP 408, 429 and 5xx responses for up to five minutes per
+container start. Other HTTP errors and invalid token responses fail the attempt
+immediately. The whole Job retains its 15-minute deadline.
+
 ## Deployment
 
 1. Create `dotcomrow/drools-rule-app-research-policy` with default branch `prod`.
