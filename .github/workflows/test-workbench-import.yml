@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - manifests/workbench-import-job.yaml
+      - manifests/kustomization.yaml
       - scripts/test-workbench-token.sh
       - .github/workflows/test-workbench-import.yml
 

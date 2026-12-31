@@ -20,11 +20,21 @@ market, customer-voice, and competitor-intelligence policies can use it.
 JAVA_HOME=/opt/homebrew/opt/openjdk@11/libexec/openjdk.jdk/Contents/Home mvn -q clean test package
 ```
 
-Run `bash scripts/test-workbench-token.sh` with Bash and jq to exercise the
-Workbench importer's token handling offline. The importer retries temporary
-network errors and HTTP 408, 429 and 5xx responses for up to five minutes per
-container start. Other HTTP errors and invalid token responses fail the attempt
-immediately. The whole Job retains its 15-minute deadline.
+## Workbench import
+
+Argo CD manages one named import Job. Keep the completed Job until a sync
+replaces it. A completion TTL deletes desired state and triggers an unnecessary
+self-heal import. The publish workflow stamps the Job with the release version
+so a new release still triggers a fresh import.
+
+Temporary connection failures and HTTP 408, 429 and 5xx responses back off
+from five seconds to one minute for up to two hours. The Job deadline is
+135 minutes including scheduling, setup and import. A terminal token error
+or exhausted token budget exits with code 42 and fails the Job without
+replaying credentials. Other failures retain the Kubernetes retry budget.
+
+Run `bash scripts/test-workbench-token.sh` with kubectl, yq v4 and jq to check
+the rendered Job and exercise token recovery offline.
 
 ## Deployment
 
