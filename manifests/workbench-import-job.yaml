@@ -9,16 +9,23 @@ metadata:
     rules.dotcomrow/repo-version: "1.0.18"
     rules.dotcomrow/recovery-retry: "2026-11-17-yugabyte-recovery"
 spec:
-  activeDeadlineSeconds: 900
+  # Argo self-heals missing Jobs. Retain the result until the next replacement.
+  activeDeadlineSeconds: 8100
   backoffLimit: 3
-  ttlSecondsAfterFinished: 3600
+  podFailurePolicy:
+    rules:
+      - action: FailJob
+        onExitCodes:
+          containerName: import
+          operator: In
+          values: [42]
   template:
     metadata:
       annotations:
         linkerd.io/inject: "disabled"
     spec:
       serviceAccountName: drools-rules-service
-      restartPolicy: OnFailure
+      restartPolicy: Never
       affinity:
         podAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
@@ -264,13 +271,14 @@ spec:
 
               TOKEN_URL="${TOKEN_URL:-http://keycloak-bootstrap.keycloak.svc.cluster.local:8080/realms/internal/protocol/openid-connect/token}"
               # The bootstrap service can route to Keycloak before it is listening.
-              # Spend at most five minutes of the 900s Job deadline on this step.
-              token_deadline=$(( $(date +%s) + 300 ))
+              # Allow a long identity rollout, leaving time for Workbench and Git.
+              token_deadline=$(( $(date +%s) + 7200 ))
+              delay=5
               while true; do
                 remaining=$((token_deadline - $(date +%s)))
                 if [ "$remaining" -le 0 ]; then
-                  echo "ERROR: Keycloak token endpoint unavailable after 300s" >&2
-                  exit 1
+                  echo "ERROR: Keycloak token endpoint unavailable after 7200s" >&2
+                  exit 42
                 fi
                 timeout=15
                 if [ "$remaining" -lt "$timeout" ]; then timeout="$remaining"; fi
@@ -286,7 +294,7 @@ spec:
                 if [ "$curl_status" -ne 0 ]; then
                   case "$curl_status" in
                     5|6|7|18|28|52|55|56) failure="curl $curl_status" ;;
-                    *) echo "ERROR: Keycloak token request failed (curl $curl_status)" >&2; exit 1 ;;
+                    *) echo "ERROR: Keycloak token request failed (curl $curl_status)" >&2; exit 42 ;;
                   esac
                 else
                   TOKEN_CODE="$(printf '%s' "$TOKEN_RESPONSE" | tail -n 1)"
@@ -294,22 +302,24 @@ spec:
                     200)
                       if ! TOKEN="$(printf '%s' "$TOKEN_RESPONSE" | sed '$d' | jq -er '.access_token | strings | select(length > 0)' 2>/dev/null)"; then
                         echo "ERROR: Invalid Keycloak token response (HTTP 200)" >&2
-                        exit 1
+                        exit 42
                       fi
                       break
                       ;;
                     408|429|5??) failure="HTTP $TOKEN_CODE" ;;
-                    *) echo "ERROR: Keycloak token request failed (HTTP $TOKEN_CODE)" >&2; exit 1 ;;
+                    *) echo "ERROR: Keycloak token request failed (HTTP $TOKEN_CODE)" >&2; exit 42 ;;
                   esac
                 fi
 
                 remaining=$((token_deadline - $(date +%s)))
-                if [ "$remaining" -le 5 ]; then
+                if [ "$remaining" -le "$delay" ]; then
                   echo "ERROR: Keycloak token retry budget exhausted ($failure)" >&2
-                  exit 1
+                  exit 42
                 fi
-                echo "Keycloak unavailable ($failure), retrying in 5s ($remaining seconds left)" >&2
-                sleep 5
+                echo "Keycloak unavailable ($failure), retrying in ${delay}s ($remaining seconds left)" >&2
+                sleep "$delay"
+                delay=$((delay * 2))
+                if [ "$delay" -gt 60 ]; then delay=60; fi
               done
 
               echo "Waiting for Workbench REST API..."
